@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>إدارة المنيو والأسابيع الأربعة</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0f0f10;
+      --card: #18181b;
+      --card-2: #222226;
+      --accent: #facc15;
+      --text: #ffffff;
+      --muted: #a1a1aa;
+      --border: #2e2e34;
+      --success: #22c55e;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: 'Cairo', sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 40px; }
+    header {
+      background: #141416; border-bottom: 1px solid var(--border);
+      padding: 16px 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+    }
+    .container { max-width: 960px; margin: 0 auto; padding: 16px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 16px; padding: 18px; margin-bottom: 18px;
+    }
+    .week-selector { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    .week-btn {
+      padding: 12px; border-radius: 12px; border: 2px solid var(--border);
+      background: var(--card-2); color: #fff; font-weight: 800; cursor: pointer;
+    }
+    .week-btn.editing { border-color: var(--accent); color: var(--accent); }
+    .btn {
+      border: none; border-radius: 10px; padding: 10px 16px; font-weight: 800; cursor: pointer;
+    }
+    .btn-accent { background: var(--accent); color: #000; }
+    .btn-success { background: var(--success); color: #000; }
+    .btn-danger { background: rgba(239,68,68,0.2); color: #fca5a5; border: 1px solid var(--danger); }
+    .form-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; align-items: end;
+    }
+    label { display: block; font-size: 0.85rem; font-weight: 700; margin-bottom: 5px; color: var(--muted); }
+    input, select {
+      width: 100%; padding: 10px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--card-2); color: #fff; font-size: 0.92rem;
+    }
+    .item-row {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+      padding: 12px; background: var(--card-2); border-radius: 12px; margin-bottom: 8px;
+      border: 1px solid var(--border);
+    }
+    .item-row.unavailable { opacity: 0.55; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <strong style="font-size:1.2rem; color:var(--accent);">⚙️ لوحة إدارة المنيو (4 أسابيع)</strong>
+    <div style="font-size:0.82rem; color:var(--muted);">أي تعديل تحفظه يظهر للعميل فوراً</div>
+  </div>
+  <div style="display:flex; gap:10px; align-items:center;">
+    <span id="activeWeekLabel" style="background:rgba(34,197,94,0.15); color:#86efac; padding:6px 12px; border-radius:999px; font-weight:700; font-size:0.85rem;">الأسبوع النشط للعملاء: 1</span>
+    <button class="btn btn-accent" onclick="saveMenuToFirebase()">💾 حفظ التغييرات</button>
+  </div>
+</header>
+
+<div class="container">
+  <!-- التحكم في الأسبوع النشط وأسبوع التعديل -->
+  <div class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+      <h3 style="margin:0;">1. اختر الأسبوع للتعديل عليه</h3>
+      <button class="btn btn-success" onclick="setAsActiveWeek()">✅ تفعيل هذا الأسبوع ليظهر للعملاء الآن</button>
+    </div>
+    <div class="week-selector">
+      <button class="week-btn editing" id="wkBtn1" onclick="selectEditWeek(1)">الأسبوع 1</button>
+      <button class="week-btn" id="wkBtn2" onclick="selectEditWeek(2)">الأسبوع 2</button>
+      <button class="week-btn" id="wkBtn3" onclick="selectEditWeek(3)">الأسبوع 3</button>
+      <button class="week-btn" id="wkBtn4" onclick="selectEditWeek(4)">الأسبوع 4</button>
+    </div>
+  </div>
+
+  <!-- إضافة صنف جديد -->
+  <div class="card">
+    <h3 style="margin-top:0;">2. إضافة صنف جديد إلى <span id="editingWeekTitle" style="color:var(--accent);">الأسبوع 1</span></h3>
+    <div class="form-grid">
+      <div>
+        <label>القسم</label>
+        <select id="newCat" onchange="onCatChange()">
+          <option value="protein">البروتين</option>
+          <option value="carb">الكارب</option>
+          <option value="addons">الإضافات</option>
+          <option value="salads">السلطات</option>
+          <option value="snacks">السناكات</option>
+          <option value="drinks">المشروبات</option>
+        </select>
+      </div>
+
+      <div id="proteinTypeWrap">
+        <label>نوع البروتين (التسعير التلقائي)</label>
+        <select id="newProteinType" onchange="onProteinTypeChange()">
+          <option value="chicken">دجاج (23 ر.س)</option>
+          <option value="fish">سمك فيليه (29 ر.س)</option>
+          <option value="beef">لحم (30 ر.س)</option>
+          <option value="salmon">سلمون (34 ر.س)</option>
+          <option value="shrimp">جمبري (34 ر.س)</option>
+        </select>
+      </div>
+
+      <div id="carbKindWrap" style="display:none;">
+        <label>نوع الكارب</label>
+        <select id="newCarbKind" onchange="onCarbKindChange()">
+          <option value="rice_bulgur">أرز أو برغل (مشمول 0 ر.س)</option>
+          <option value="pasta_potato">مكرونة أو بطاطس (+5 / +6 ر.س)</option>
+        </select>
+      </div>
+
+      <div>
+        <label>اسم الصنف</label>
+        <input type="text" id="newName" placeholder="مثال: دجاج كرسبي صحي (150جم)" />
+      </div>
+
+      <div id="priceWrap">
+        <label>السعر (ر.س)</label>
+        <input type="number" id="newPrice" value="23" />
+      </div>
+
+      <div>
+        <label>السعرات (اختياري)</label>
+        <input type="number" id="newCal" placeholder="مثال: 250" />
+      </div>
+
+      <div>
+        <button class="btn btn-accent" style="width:100%;" onclick="addNewItem()">+ إضافة الصنف</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- عرض وتعديل الأصناف الحالية -->
+  <div id="sectionsContainer"></div>
+</div>
+
+<script>
+
+// ==========================================
+// إعدادات قاعدة البيانات (Firebase Realtime DB)
+// يمكنك تغيير الرابط أدناه لقاعدة بياناتك الخاصة
+// ==========================================
+const FIREBASE_DB_URL = "https://md-app1-default-rtdb.firebaseio.com";
+const DB_BASE_PATH = "restaurant_system_v1";
+
+
+const DEFAULT_MENU_DATA = {
+  activeWeek: 1,
+  weeks: {
+    1: {
+      protein: [
+        { id: "p1", name: "دجاج مشوي بالأعشاب (150جم)", type: "chicken", price: 23, cal: 245, available: true },
+        { id: "p2", name: "دجاج تندوري صحي (150جم)", type: "chicken", price: 23, cal: 260, available: true },
+        { id: "p3", name: "دجاج ميلانيز بالجبنة اللايت (150جم)", type: "chicken", price: 23, cal: 290, available: true },
+        { id: "p4", name: "فيليه سمك مشوي بالليمون (150جم)", type: "fish", price: 29, cal: 210, available: true },
+        { id: "p5", name: "لحم ميت بول صحي (150جم)", type: "beef", price: 30, cal: 310, available: true },
+        { id: "p6", name: "سلمون مشوي (150جم)", type: "salmon", price: 34, cal: 320, available: true },
+        { id: "p7", name: "جمبري مشوي بالثوم والليمون (150جم)", type: "shrimp", price: 34, cal: 195, available: true }
+      ],
+      carb: [
+        { id: "c1", name: "أرز أبيض بسمتي", carbKind: "rice_bulgur", price150: 0, price200: 0, cal150: 195, available: true },
+        { id: "c2", name: "أرز بني صحي", carbKind: "rice_bulgur", price150: 0, price200: 0, cal150: 185, available: true },
+        { id: "c3", name: "برغل بالخضار", carbKind: "rice_bulgur", price150: 0, price200: 0, cal150: 175, available: true },
+        { id: "c4", name: "مكرونة قمح كامل", carbKind: "pasta_potato", price150: 5, price200: 6, cal150: 210, available: true },
+        { id: "c5", name: "بطاطس ودجز مشوية", carbKind: "pasta_potato", price150: 5, price200: 6, cal150: 190, available: true },
+        { id: "c6", name: "بطاطس مهروسة لايت", carbKind: "pasta_potato", price150: 5, price200: 6, cal150: 180, available: true }
+      ],
+      addons: [
+        { id: "a1", name: "خضار سوتيه مشكل", price: 4, cal: 65, available: true },
+        { id: "a2", name: "بروكلي على البخار", price: 5, cal: 45, available: true },
+        { id: "a3", name: "صوص باربكيو لايت", price: 3, cal: 35, available: true },
+        { id: "a4", name: "صوص ثوم زبادي صحي", price: 3, cal: 40, available: true }
+      ],
+      salads: [
+        { id: "s1", name: "سلطة سيزر دجاج صحي", price: 16, cal: 280, available: true },
+        { id: "s2", name: "سلطة كينوا بالرمان", price: 18, cal: 250, available: true },
+        { id: "s3", name: "سلطة خضراء طازجة", price: 10, cal: 80, available: true }
+      ],
+      snacks: [
+        { id: "sn1", name: "كرات الطاقة بالشوفان والتمر", price: 9, cal: 140, available: true },
+        { id: "sn2", name: "بودينغ الشيا بالفراولة", price: 12, cal: 175, available: true }
+      ],
+      drinks: [
+        { id: "d1", name: "ماء معدني", price: 2, cal: 0, available: true },
+        { id: "d2", name: "عصير برتقال طازج", price: 10, cal: 110, available: true },
+        { id: "d3", name: "مشروب غازي دايت", price: 4, cal: 1, available: true }
+      ]
+    },
+    2: { protein: [], carb: [], addons: [], salads: [], snacks: [], drinks: [] },
+    3: { protein: [], carb: [], addons: [], salads: [], snacks: [], drinks: [] },
+    4: { protein: [], carb: [], addons: [], salads: [], snacks: [], drinks: [] }
+  }
+};
+
+
+let menuData = JSON.parse(JSON.stringify(DEFAULT_MENU_DATA));
+let editWeek = 1;
+
+const SECTION_LABELS = {
+  protein: "🥩 البروتين (150 جم)",
+  carb: "🍚 الكارب",
+  addons: "➕ الإضافات",
+  salads: "🥗 السلطات",
+  snacks: "🍪 السناكات",
+  drinks: "🥤 المشروبات"
+};
+
+const PROTEIN_PRICES = { chicken: 23, fish: 29, beef: 30, salmon: 34, shrimp: 34 };
+
+async function initAdmin() {
+  try {
+    const res = await fetch(`${FIREBASE_DB_URL}/${DB_BASE_PATH}/menu.json`);
+    const data = await res.json();
+    if (data && data.weeks) {
+      menuData = data;
+    }
+  } catch (e) {}
+  updateHeaderLabels();
+  renderSections();
+}
+
+function updateHeaderLabels() {
+  document.getElementById('activeWeekLabel').textContent = `الأسبوع النشط للعملاء: ${menuData.activeWeek || 1}`;
+  document.getElementById('editingWeekTitle').textContent = `الأسبوع ${editWeek}`;
+  for (let i = 1; i <= 4; i++) {
+    document.getElementById('wkBtn' + i).classList.toggle('editing', i === editWeek);
+  }
+}
+
+function selectEditWeek(w) {
+  editWeek = w;
+  updateHeaderLabels();
+  renderSections();
+}
+
+function setAsActiveWeek() {
+  menuData.activeWeek = editWeek;
+  updateHeaderLabels();
+  saveMenuToFirebase();
+}
+
+function onCatChange() {
+  const cat = document.getElementById('newCat').value;
+  document.getElementById('proteinTypeWrap').style.display = (cat === 'protein') ? 'block' : 'none';
+  document.getElementById('carbKindWrap').style.display = (cat === 'carb') ? 'block' : 'none';
+  document.getElementById('priceWrap').style.display = (cat === 'carb') ? 'none' : 'block';
+  if (cat === 'protein') onProteinTypeChange();
+  else if (cat !== 'carb') document.getElementById('newPrice').value = 10;
+}
+
+function onProteinTypeChange() {
+  const t = document.getElementById('newProteinType').value;
+  document.getElementById('newPrice').value = PROTEIN_PRICES[t] || 23;
+}
+
+function onCarbKindChange() {}
+
+function addNewItem() {
+  const cat = document.getElementById('newCat').value;
+  const name = document.getElementById('newName').value.trim();
+  const cal = Number(document.getElementById('newCal').value || 0);
+  if (!name) {
+    alert("اكتب اسم الصنف أولاً");
+    return;
+  }
+
+  if (!menuData.weeks[editWeek]) {
+    menuData.weeks[editWeek] = { protein: [], carb: [], addons: [], salads: [], snacks: [], drinks: [] };
+  }
+  if (!menuData.weeks[editWeek][cat]) menuData.weeks[editWeek][cat] = [];
+
+  const newItem = {
+    id: cat + '_' + Date.now(),
+    name,
+    cal,
+    available: true
+  };
+
+  if (cat === 'protein') {
+    newItem.type = document.getElementById('newProteinType').value;
+    newItem.price = Number(document.getElementById('newPrice').value || 23);
+  } else if (cat === 'carb') {
+    const kind = document.getElementById('newCarbKind').value;
+    newItem.carbKind = kind;
+    newItem.price150 = (kind === 'pasta_potato') ? 5 : 0;
+    newItem.price200 = (kind === 'pasta_potato') ? 6 : 0;
+    newItem.cal150 = cal;
+  } else {
+    newItem.price = Number(document.getElementById('newPrice').value || 0);
+  }
+
+  menuData.weeks[editWeek][cat].push(newItem);
+  document.getElementById('newName').value = '';
+  document.getElementById('newCal').value = '';
+  renderSections();
+  saveMenuToFirebase();
+}
+
+function renderSections() {
+  const container = document.getElementById('sectionsContainer');
+  const wkData = menuData.weeks[editWeek] || {};
+
+  container.innerHTML = Object.entries(SECTION_LABELS).map(([secKey, secTitle]) => {
+    const items = wkData[secKey] || [];
+    return `
+      <div class="card">
+        <h3 style="margin-top:0;">${secTitle} (${items.length})</h3>
+        ${items.length === 0 ? '<div style="color:var(--muted);">لا توجد أصناف مضافة في هذا القسم</div>' : items.map((item, idx) => {
+          const priceText = secKey === 'carb'
+            ? (item.carbKind === 'pasta_potato' ? '+5 ر.س (150جم) / +6 ر.س (200جم)' : 'مشمول (0 ر.س)')
+            : `${item.price} ر.س`;
+          return `
+            <div class="item-row ${item.available === false ? 'unavailable' : ''}">
+              <div>
+                <strong>${item.name}</strong>
+                <div style="font-size:0.85rem; color:var(--accent);">${priceText} ${item.cal ? ' • ' + item.cal + ' سعرة' : ''}</div>
+              </div>
+              <div style="display:flex; gap:8px;">
+                <button class="btn" style="background:#27272a; color:#fff;" onclick="editItem('${secKey}', ${idx})">✏️ تعديل</button>
+                <button class="btn" style="background:${item.available === false ? '#22c55e' : '#eab308'}; color:#000;" onclick="toggleAvailable('${secKey}', ${idx})">
+                  ${item.available === false ? 'تفعيل' : 'إيقاف مؤقت'}
+                </button>
+                <button class="btn btn-danger" onclick="deleteItem('${secKey}', ${idx})">حذف</button>
+              </div>
+            </div>`;
+        }).join('')}
+      </div>`;
+  }).join('');
+}
+
+function editItem(secKey, idx) {
+  const item = menuData.weeks[editWeek][secKey][idx];
+  const newName = prompt("تعديل اسم الصنف:", item.name);
+  if (newName === null) return;
+  if (newName.trim()) item.name = newName.trim();
+
+  if (secKey !== 'carb') {
+    const newPrice = prompt("تعديل السعر (ر.س):", item.price);
+    if (newPrice !== null && !isNaN(Number(newPrice))) {
+      item.price = Number(newPrice);
+    }
+  }
+  renderSections();
+  saveMenuToFirebase();
+}
+
+function toggleAvailable(secKey, idx) {
+  const item = menuData.weeks[editWeek][secKey][idx];
+  item.available = (item.available === false) ? true : false;
+  renderSections();
+  saveMenuToFirebase();
+}
+
+function deleteItem(secKey, idx) {
+  if (!confirm("هل أنت متأكد من حذف هذا الصنف؟")) return;
+  menuData.weeks[editWeek][secKey].splice(idx, 1);
+  renderSections();
+  saveMenuToFirebase();
+}
+
+async function saveMenuToFirebase() {
+  try {
+    const res = await fetch(`${FIREBASE_DB_URL}/${DB_BASE_PATH}/menu.json`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(menuData)
+    });
+    if (!res.ok) throw new Error("خطأ في الحفظ");
+    alert("✅ تم حفظ المنيو وتحديثه بنجاح!");
+  } catch (e) {
+    alert("تعذر الحفظ في قاعدة البيانات: " + e.message);
+  }
+}
+
+initAdmin();
+</script>
+</body>
+</html>
