@@ -17,7 +17,7 @@
     });
     if (!res.ok) throw new Error("فشل الاتصال بقاعدة البيانات");
 
-    alertBox.innerHTML = `<div class="alert-box alert-success">✅ تم إرسال طلبك رقم #${orderNumber} بنجاح! مجموع السعرات: ${totalCalories} سعرة.</div>`;
+    alertBox.innerHTML = `<div class="alert-box alert-success">✅ تم إرسال طلبك رقم #${orderNumber} بنجاح! مجموع الحساب: ${total} ر.س • مجموع السعرات: ${totalCalories} سعرة.</div>`;
     cart = [];
     updateCartUI();
     document.getElementById('cartItemsList').innerHTML = '';
