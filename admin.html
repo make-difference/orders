@@ -61,7 +61,7 @@
 <header>
   <div>
     <strong style="font-size:1.2rem; color:var(--accent);">⚙️ لوحة إدارة المنيو (4 أسابيع)</strong>
-    <div style="font-size:0.82rem; color:var(--muted);">أي تعديل تحفظه يظهر للعميل فوراً</div>
+    <div style="font-size:0.82rem; color:var(--muted);">إدارة الأسعار والسعرات والأصناف لأربعة أسابيع</div>
   </div>
   <div style="display:flex; gap:10px; align-items:center;">
     <span id="activeWeekLabel" style="background:rgba(34,197,94,0.15); color:#86efac; padding:6px 12px; border-radius:999px; font-weight:700; font-size:0.85rem;">الأسبوع النشط للعملاء: 1</span>
@@ -70,7 +70,6 @@
 </header>
 
 <div class="container">
-  <!-- التحكم في الأسبوع النشط وأسبوع التعديل -->
   <div class="card">
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
       <h3 style="margin:0;">1. اختر الأسبوع للتعديل عليه</h3>
@@ -84,7 +83,6 @@
     </div>
   </div>
 
-  <!-- إضافة صنف جديد -->
   <div class="card">
     <h3 style="margin-top:0;">2. إضافة صنف جديد إلى <span id="editingWeekTitle" style="color:var(--accent);">الأسبوع 1</span></h3>
     <div class="form-grid">
@@ -113,7 +111,7 @@
 
       <div id="carbKindWrap" style="display:none;">
         <label>نوع الكارب</label>
-        <select id="newCarbKind" onchange="onCarbKindChange()">
+        <select id="newCarbKind">
           <option value="rice_bulgur">أرز أو برغل (مشمول 0 ر.س)</option>
           <option value="pasta_potato">مكرونة أو بطاطس (+5 / +6 ر.س)</option>
         </select>
@@ -130,7 +128,7 @@
       </div>
 
       <div>
-        <label>السعرات (اختياري)</label>
+        <label id="calLabel">السعرات (150جم / للصنف)</label>
         <input type="number" id="newCal" placeholder="مثال: 250" />
       </div>
 
@@ -140,7 +138,6 @@
     </div>
   </div>
 
-  <!-- عرض وتعديل الأصناف الحالية -->
   <div id="sectionsContainer"></div>
 </div>
 
@@ -150,7 +147,7 @@
 // إعدادات قاعدة البيانات (Firebase Realtime DB)
 // يمكنك تغيير الرابط أدناه لقاعدة بياناتك الخاصة
 // ==========================================
-const FIREBASE_DB_URL = "https://md-app1-default-rtdb.firebaseio.com";
+const FIREBASE_DB_URL = "https://md-orders-c4d9d-default-rtdb.firebaseio.com";
 const DB_BASE_PATH = "restaurant_system_v1";
 
 
@@ -168,12 +165,12 @@ const DEFAULT_MENU_DATA = {
         { id: "p7", name: "جمبري مشوي بالثوم والليمون (150جم)", type: "shrimp", price: 34, cal: 195, available: true }
       ],
       carb: [
-        { id: "c1", name: "أرز أبيض بسمتي", carbKind: "rice_bulgur", price150: 0, price200: 0, cal150: 195, available: true },
-        { id: "c2", name: "أرز بني صحي", carbKind: "rice_bulgur", price150: 0, price200: 0, cal150: 185, available: true },
-        { id: "c3", name: "برغل بالخضار", carbKind: "rice_bulgur", price150: 0, price200: 0, cal150: 175, available: true },
-        { id: "c4", name: "مكرونة قمح كامل", carbKind: "pasta_potato", price150: 5, price200: 6, cal150: 210, available: true },
-        { id: "c5", name: "بطاطس ودجز مشوية", carbKind: "pasta_potato", price150: 5, price200: 6, cal150: 190, available: true },
-        { id: "c6", name: "بطاطس مهروسة لايت", carbKind: "pasta_potato", price150: 5, price200: 6, cal150: 180, available: true }
+        { id: "c1", name: "أرز أبيض بسمتي", carbKind: "rice_bulgur", price150: 0, price200: 0, cal150: 195, cal200: 260, available: true },
+        { id: "c2", name: "أرز بني صحي", carbKind: "rice_bulgur", price150: 0, price200: 0, cal150: 185, cal200: 247, available: true },
+        { id: "c3", name: "برغل بالخضار", carbKind: "rice_bulgur", price150: 0, price200: 0, cal150: 175, cal200: 233, available: true },
+        { id: "c4", name: "مكرونة قمح كامل", carbKind: "pasta_potato", price150: 5, price200: 6, cal150: 210, cal200: 280, available: true },
+        { id: "c5", name: "بطاطس ودجز مشوية", carbKind: "pasta_potato", price150: 5, price200: 6, cal150: 190, cal200: 253, available: true },
+        { id: "c6", name: "بطاطس مهروسة لايت", carbKind: "pasta_potato", price150: 5, price200: 6, cal150: 180, cal200: 240, available: true }
       ],
       addons: [
         { id: "a1", name: "خضار سوتيه مشكل", price: 4, cal: 65, available: true },
@@ -254,6 +251,7 @@ function onCatChange() {
   document.getElementById('proteinTypeWrap').style.display = (cat === 'protein') ? 'block' : 'none';
   document.getElementById('carbKindWrap').style.display = (cat === 'carb') ? 'block' : 'none';
   document.getElementById('priceWrap').style.display = (cat === 'carb') ? 'none' : 'block';
+  document.getElementById('calLabel').textContent = (cat === 'carb') ? 'السعرات لوزن 150جم' : 'السعرات الحرارية';
   if (cat === 'protein') onProteinTypeChange();
   else if (cat !== 'carb') document.getElementById('newPrice').value = 10;
 }
@@ -262,8 +260,6 @@ function onProteinTypeChange() {
   const t = document.getElementById('newProteinType').value;
   document.getElementById('newPrice').value = PROTEIN_PRICES[t] || 23;
 }
-
-function onCarbKindChange() {}
 
 function addNewItem() {
   const cat = document.getElementById('newCat').value;
@@ -295,6 +291,7 @@ function addNewItem() {
     newItem.price150 = (kind === 'pasta_potato') ? 5 : 0;
     newItem.price200 = (kind === 'pasta_potato') ? 6 : 0;
     newItem.cal150 = cal;
+    newItem.cal200 = Math.round(cal * (200 / 150));
   } else {
     newItem.price = Number(document.getElementById('newPrice').value || 0);
   }
@@ -316,14 +313,20 @@ function renderSections() {
       <div class="card">
         <h3 style="margin-top:0;">${secTitle} (${items.length})</h3>
         ${items.length === 0 ? '<div style="color:var(--muted);">لا توجد أصناف مضافة في هذا القسم</div>' : items.map((item, idx) => {
-          const priceText = secKey === 'carb'
-            ? (item.carbKind === 'pasta_potato' ? '+5 ر.س (150جم) / +6 ر.س (200جم)' : 'مشمول (0 ر.س)')
-            : `${item.price} ر.س`;
+          let detailsText = '';
+          if (secKey === 'carb') {
+            const priceTxt = item.carbKind === 'pasta_potato' ? '+5 ر.س (150جم) / +6 ر.س (200جم)' : 'مشمول (0 ر.س)';
+            const c150 = item.cal150 ?? item.cal ?? 0;
+            const c200 = item.cal200 ?? Math.round(c150 * (200 / 150));
+            detailsText = `${priceTxt} • ${c150} سعرة (150جم)${item.carbKind === 'pasta_potato' ? ' / ' + c200 + ' سعرة (200جم)' : ''}`;
+          } else {
+            detailsText = `${item.price} ر.س • ${item.cal || 0} سعرة`;
+          }
           return `
             <div class="item-row ${item.available === false ? 'unavailable' : ''}">
               <div>
                 <strong>${item.name}</strong>
-                <div style="font-size:0.85rem; color:var(--accent);">${priceText} ${item.cal ? ' • ' + item.cal + ' سعرة' : ''}</div>
+                <div style="font-size:0.85rem; color:var(--accent);">${detailsText}</div>
               </div>
               <div style="display:flex; gap:8px;">
                 <button class="btn" style="background:#27272a; color:#fff;" onclick="editItem('${secKey}', ${idx})">✏️ تعديل</button>
@@ -344,10 +347,21 @@ function editItem(secKey, idx) {
   if (newName === null) return;
   if (newName.trim()) item.name = newName.trim();
 
-  if (secKey !== 'carb') {
+  if (secKey === 'carb') {
+    const currentCal = item.cal150 ?? item.cal ?? 0;
+    const newCal = prompt("تعديل سعرات 150جم:", currentCal);
+    if (newCal !== null && !isNaN(Number(newCal))) {
+      item.cal150 = Number(newCal);
+      item.cal200 = Math.round(Number(newCal) * (200 / 150));
+    }
+  } else {
     const newPrice = prompt("تعديل السعر (ر.س):", item.price);
     if (newPrice !== null && !isNaN(Number(newPrice))) {
       item.price = Number(newPrice);
+    }
+    const newCal = prompt("تعديل السعرات الحرارية:", item.cal || 0);
+    if (newCal !== null && !isNaN(Number(newCal))) {
+      item.cal = Number(newCal);
     }
   }
   renderSections();
