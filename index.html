@@ -70,11 +70,13 @@
     }
     .item-card {
       background: var(--card-2); border: 2px solid var(--border);
-      border-radius: 14px; padding: 14px; cursor: pointer; transition: 0.2s;
+      border-radius: 14px; padding: 14px; cursor: pointer; transition: 0.18s;
       display: flex; flex-direction: column; justify-content: space-between;
+      position: relative; user-select: none;
     }
-    .item-card:hover { border-color: #52525b; }
-    .item-card.selected {
+    .item-card:hover { border-color: #71717a; transform: translateY(-1px); }
+    .item-card:active { transform: scale(0.98); }
+    .item-card.in-cart {
       border-color: var(--accent); background: rgba(250, 204, 21, 0.08);
     }
     .item-name { font-weight: 700; font-size: 0.98rem; margin-bottom: 6px; }
@@ -83,17 +85,22 @@
       border: 1px solid rgba(34, 197, 94, 0.35); border-radius: 8px;
       padding: 2px 8px; font-size: 0.78rem; font-weight: 700;
     }
+    .qty-badge {
+      display: inline-block; background: var(--accent); color: #000;
+      border-radius: 999px; padding: 1px 9px; font-size: 0.78rem; font-weight: 800;
+    }
     .item-meta {
       display: flex; justify-content: space-between; align-items: center;
       font-size: 0.85rem; color: var(--muted); margin-top: 8px; gap: 6px; flex-wrap: wrap;
     }
     .price-tag { color: var(--accent); font-weight: 800; font-size: 0.95rem; }
     .weight-selector {
-      display: flex; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border);
+      display: flex; gap: 10px; margin-bottom: 14px; padding: 10px;
+      background: #121215; border-radius: 12px; border: 1px solid var(--border);
     }
     .weight-btn {
-      flex: 1; padding: 10px; border-radius: 10px; border: 1px solid var(--border);
-      background: var(--card-2); color: #fff; font-weight: 700; cursor: pointer;
+      flex: 1; padding: 9px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--card-2); color: #fff; font-weight: 700; cursor: pointer; font-size: 0.85rem;
     }
     .weight-btn.active {
       background: var(--accent); color: #000; border-color: var(--accent);
@@ -104,25 +111,16 @@
     }
     .btn-primary:hover:not(:disabled) { background: var(--accent-dark); }
     .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
-    .btn-add-extra {
-      background: #27272a; color: #fff; border: 1px solid var(--border);
-      padding: 7px 12px; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 0.85rem;
+    .toast {
+      position: fixed; top: 76px; left: 50%; transform: translateX(-50%) translateY(-10px);
+      background: #18181b; color: #86efac; border: 1px solid var(--success);
+      padding: 8px 16px; border-radius: 999px; font-weight: 800; font-size: 0.85rem;
+      z-index: 60; opacity: 0; pointer-events: none; transition: 0.2s;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.5); white-space: nowrap;
     }
-    .btn-add-extra:hover { background: var(--accent); color: #000; }
-    .selection-pill {
-      background: #121215; border: 1px solid var(--border); border-radius: 12px;
-      padding: 10px 12px; margin-bottom: 12px; font-size: 0.9rem;
+    .toast.show {
+      opacity: 1; transform: translateX(-50%) translateY(0);
     }
-    .totals-grid {
-      display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
-    }
-    .total-box {
-      background: var(--card-2); border: 1px solid var(--border);
-      border-radius: 12px; padding: 12px; text-align: center;
-    }
-    .total-box .lbl { font-size: 0.82rem; color: var(--muted); font-weight: 700; }
-    .total-box .val-price { font-size: 1.3rem; font-weight: 800; color: var(--accent); margin-top: 2px; }
-    .total-box .val-cal { font-size: 1.3rem; font-weight: 800; color: #86efac; margin-top: 2px; }
     .cart-bar {
       position: fixed; bottom: 0; left: 0; right: 0; background: #141416;
       border-top: 1px solid var(--border); padding: 12px 20px; z-index: 40;
@@ -188,12 +186,13 @@
   <div class="badge-pickup">استلام من المطعم فقط</div>
 </header>
 
+<div id="toastMsg" class="toast">✓ تمت الإضافة للسلة</div>
+
 <div class="container">
   <div id="pausedBanner" class="paused-banner">
     ⏸️ استقبال الطلبات متوقف مؤقتاً في المطعم حالياً. يمكنك تصفح الأقسام وحساب السعرات، وسيتم استئناف الطلب قريباً.
   </div>
 
-  <!-- كل قسم مستقل لحاله: دجاج لحاله، لحم لحاله، باقي البروتين لحاله، والكارب لحاله -->
   <div class="tabs">
     <button class="tab-btn active" onclick="switchTab('chicken', this)">🍗 دجاج</button>
     <button class="tab-btn" onclick="switchTab('beef', this)">🥩 لحم</button>
@@ -205,129 +204,102 @@
     <button class="tab-btn" onclick="switchTab('drinks', this)">🥤 المشروبات</button>
   </div>
 
-  <!-- 1. قسم الدجاج لحاله -->
+  <!-- 1. قسم الدجاج -->
   <div id="tab-chicken">
     <div class="section-card">
       <div class="section-title">
         <span>🍗 قسم الدجاج (150 جم)</span>
-        <small>23 ر.س</small>
+        <small>اضغط على الصنف لإضافته للسلة مباشرة • 23 ر.س</small>
       </div>
       <div class="grid" id="chickenGrid"></div>
-      <div style="margin-top:14px; display:flex; gap:10px; flex-wrap:wrap;">
-        <button class="btn-primary" style="flex:1;" onclick="goToCarbAfterProtein()">متابعة إلى قسم الكارب ←</button>
-        <button class="btn-add-extra" style="padding:12px 16px;" onclick="addSelectedToCart()">+ إضافة المختار للسلة</button>
-      </div>
     </div>
   </div>
 
-  <!-- 2. قسم اللحم لحاله -->
+  <!-- 2. قسم اللحم -->
   <div id="tab-beef" style="display:none;">
     <div class="section-card">
       <div class="section-title">
         <span>🥩 قسم اللحم (150 جم)</span>
-        <small>30 ر.س</small>
+        <small>اضغط على الصنف لإضافته للسلة مباشرة • 30 ر.س</small>
       </div>
       <div class="grid" id="beefGrid"></div>
-      <div style="margin-top:14px; display:flex; gap:10px; flex-wrap:wrap;">
-        <button class="btn-primary" style="flex:1;" onclick="goToCarbAfterProtein()">متابعة إلى قسم الكارب ←</button>
-        <button class="btn-add-extra" style="padding:12px 16px;" onclick="addSelectedToCart()">+ إضافة المختار للسلة</button>
-      </div>
     </div>
   </div>
 
-  <!-- 3. قسم باقي البروتين لحاله (فيليه سمك، سلمون، جمبري، إلخ) -->
+  <!-- 3. قسم باقي البروتين -->
   <div id="tab-other_protein" style="display:none;">
     <div class="section-card">
       <div class="section-title">
         <span>🐟 قسم باقي البروتين (150 جم)</span>
-        <small>فيليه 29 | سلمون/جمبري 34 ر.س</small>
+        <small>اضغط على الصنف لإضافته للسلة مباشرة</small>
       </div>
       <div class="grid" id="otherProteinGrid"></div>
-      <div style="margin-top:14px; display:flex; gap:10px; flex-wrap:wrap;">
-        <button class="btn-primary" style="flex:1;" onclick="goToCarbAfterProtein()">متابعة إلى قسم الكارب ←</button>
-        <button class="btn-add-extra" style="padding:12px 16px;" onclick="addSelectedToCart()">+ إضافة المختار للسلة</button>
-      </div>
     </div>
   </div>
 
-  <!-- 4. قسم الكارب لحاله -->
+  <!-- 4. قسم الكارب -->
   <div id="tab-carb" style="display:none;">
     <div class="section-card">
       <div class="section-title">
         <span>🍚 قسم الكارب</span>
-        <small>أرز/برغل مشمول | مكرونة/بطاطس +5 ر.س (150جم) أو +6 ر.س (200جم)</small>
+        <small>اضغط على الصنف لإضافته للسلة مباشرة</small>
       </div>
+
+      <div class="weight-selector">
+        <button type="button" class="weight-btn active" id="w150Btn" onclick="selectCarbWeight(150)">وزن 150 جم (مكرونة/بطاطس +5 ر.س)</button>
+        <button type="button" class="weight-btn" id="w200Btn" onclick="selectCarbWeight(200)">وزن 200 جم (مكرونة/بطاطس +6 ر.س)</button>
+      </div>
+
       <div class="grid" id="carbGrid"></div>
-
-      <div id="carbWeightBox" class="weight-selector" style="display:none;">
-        <button type="button" class="weight-btn active" id="w150Btn" onclick="selectCarbWeight(150)">وزن 150 جم (+5 ر.س)</button>
-        <button type="button" class="weight-btn" id="w200Btn" onclick="selectCarbWeight(200)">وزن 200 جم (+6 ر.س)</button>
-      </div>
-
-      <div style="margin-top:14px; display:flex; gap:10px; flex-wrap:wrap;">
-        <button class="btn-primary" style="flex:1;" onclick="goToAddonsAfterCarb()">متابعة إلى قسم الإضافات ←</button>
-        <button class="btn-add-extra" style="padding:12px 16px;" onclick="addSelectedToCart()">+ إضافة المختار للسلة</button>
-      </div>
     </div>
   </div>
 
-  <!-- 5. قسم الإضافات لحاله -->
+  <!-- 5. قسم الإضافات -->
   <div id="tab-addons" style="display:none;">
     <div class="section-card">
       <div class="section-title">
         <span>➕ قسم الإضافات</span>
-        <small>اختر الإضافات ثم أضفها للسلة</small>
+        <small>اضغط على الصنف لإضافته للسلة مباشرة</small>
       </div>
       <div class="grid" id="addonsGrid"></div>
-      <div style="margin-top:14px;">
-        <button class="btn-primary" onclick="addSelectedToCart()">+ إضافة الوجبة / الأصناف المختارة إلى السلة</button>
-      </div>
     </div>
   </div>
 
-  <!-- ملخص التحديد الحالي مع المجموع الكلي للسعر والسعرات معاً -->
-  <div class="section-card" id="currentSelectionCard">
-    <div class="selection-pill" id="currentSelectionSummary">
-      لم يتم تحديد بروتين أو كارب بعد — يمكنك التنقل بين أقسام الدجاج، اللحم، باقي البروتين، الكارب، والإضافات.
-    </div>
-    <div class="totals-grid">
-      <div class="total-box">
-        <div class="lbl">مجموع الحساب (السعر)</div>
-        <div class="val-price" id="currentMealPrice">0 ر.س</div>
-      </div>
-      <div class="total-box">
-        <div class="lbl">مجموع السعرات</div>
-        <div class="val-cal" id="currentMealCalories">0 سعرة</div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 6. قسم السلطات لحاله -->
+  <!-- 6. قسم السلطات -->
   <div id="tab-salads" style="display:none;">
     <div class="section-card">
-      <div class="section-title"><span>🥗 قسم السلطات</span></div>
+      <div class="section-title">
+        <span>🥗 قسم السلطات</span>
+        <small>اضغط على الصنف لإضافته للسلة مباشرة</small>
+      </div>
       <div class="grid" id="saladsGrid"></div>
     </div>
   </div>
 
-  <!-- 7. قسم السناكات لحاله -->
+  <!-- 7. قسم السناكات -->
   <div id="tab-snacks" style="display:none;">
     <div class="section-card">
-      <div class="section-title"><span>🍪 قسم السناكات</span></div>
+      <div class="section-title">
+        <span>🍪 قسم السناكات</span>
+        <small>اضغط على الصنف لإضافته للسلة مباشرة</small>
+      </div>
       <div class="grid" id="snacksGrid"></div>
     </div>
   </div>
 
-  <!-- 8. قسم المشروبات لحاله -->
+  <!-- 8. قسم المشروبات -->
   <div id="tab-drinks" style="display:none;">
     <div class="section-card">
-      <div class="section-title"><span>🥤 قسم المشروبات</span></div>
+      <div class="section-title">
+        <span>🥤 قسم المشروبات</span>
+        <small>اضغط على الصنف لإضافته للسلة مباشرة</small>
+      </div>
       <div class="grid" id="drinksGrid"></div>
     </div>
   </div>
 </div>
 
-<!-- شريط السلة السفلي: يظهر مجموع الحساب ومجموع السعرات معاً -->
+<!-- شريط السلة السفلي -->
 <div class="cart-bar">
   <div class="cart-bar-inner">
     <div class="cart-summary-metrics">
@@ -399,14 +371,8 @@
 </div>
 
 <script>
-
-// ==========================================
-// إعدادات قاعدة البيانات (Firebase Realtime DB)
-// يمكنك تغيير الرابط أدناه لقاعدة بياناتك الخاصة
-// ==========================================
 const FIREBASE_DB_URL = "https://md-orders-c4d9d-default-rtdb.firebaseio.com";
 const DB_BASE_PATH = "restaurant_system_v1";
-
 
 const DEFAULT_MENU_DATA = {
   activeWeek: 1,
@@ -456,18 +422,15 @@ const DEFAULT_MENU_DATA = {
   }
 };
 
-
 const ALL_TABS = ['chicken', 'beef', 'other_protein', 'carb', 'addons', 'salads', 'snacks', 'drinks'];
 
 let menuData = JSON.parse(JSON.stringify(DEFAULT_MENU_DATA));
 let isOrderingPaused = false;
 let currentWeek = 1;
-let selectedProtein = null;
-let selectedCarb = null;
 let selectedCarbWeight = 150;
-let selectedAddons = [];
 let cart = [];
 let paymentMethod = 'restaurant';
+let toastTimer = null;
 
 const PROTEIN_BASE_PRICES = {
   chicken: 23,
@@ -476,6 +439,37 @@ const PROTEIN_BASE_PRICES = {
   salmon: 34,
   shrimp: 34
 };
+
+function showAddedToast(itemName) {
+  const toast = document.getElementById('toastMsg');
+  toast.textContent = `✓ تمت إضافة "${itemName}" للسلة`;
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 1800);
+}
+
+function getCartQtyForKey(cartKey) {
+  return cart.filter(c => c.cartKey === cartKey).reduce((sum, c) => sum + c.qty, 0);
+}
+
+function addItemDirectlyToCart(cartKey, title, unitPrice, unitCalories) {
+  const existing = cart.find(c => c.cartKey === cartKey);
+  if (existing) {
+    existing.qty += 1;
+  } else {
+    cart.push({
+      id: 'item_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      cartKey,
+      title,
+      unitPrice: Number(unitPrice || 0),
+      unitCalories: Number(unitCalories || 0),
+      qty: 1
+    });
+  }
+  updateCartUI();
+  renderAllSections();
+  showAddedToast(title);
+}
 
 function getCarbCalories(carb, weight) {
   if (!carb) return 0;
@@ -487,6 +481,14 @@ function getCarbCalories(carb, weight) {
     return baseCal;
   }
   return baseCal;
+}
+
+function getCarbPrice(carb, weight) {
+  if (!carb) return 0;
+  if (carb.carbKind === 'pasta_potato') {
+    return (weight === 200) ? Number(carb.price200 ?? 6) : Number(carb.price150 ?? 5);
+  }
+  return 0;
 }
 
 async function loadStateFromFirebase() {
@@ -531,12 +533,15 @@ function getWeekSection(sec) {
 function renderProteinSubGrid(items, gridId, emptyText) {
   const grid = document.getElementById(gridId);
   grid.innerHTML = items.length ? items.map(p => {
-    const pPrice = p.price || PROTEIN_BASE_PRICES[p.type] || 23;
+    const pPrice = Number(p.price || PROTEIN_BASE_PRICES[p.type] || 23);
     const pCal = Number(p.cal || 0);
-    const isSel = selectedProtein && selectedProtein.id === p.id;
+    const qtyInCart = getCartQtyForKey(p.id);
     return `
-      <div class="item-card ${isSel ? 'selected' : ''}" onclick='selectProtein(${JSON.stringify(p)})'>
-        <div class="item-name">${p.name}</div>
+      <div class="item-card ${qtyInCart > 0 ? 'in-cart' : ''}" onclick='addItemDirectlyToCart(${JSON.stringify(p.id)}, ${JSON.stringify(p.name)}, ${pPrice}, ${pCal})'>
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+          <div class="item-name">${p.name}</div>
+          ${qtyInCart > 0 ? `<span class="qty-badge">${qtyInCart} في السلة</span>` : ''}
+        </div>
         <div class="item-meta">
           <span class="cal-pill">${pCal} سعرة</span>
           <span class="price-tag">${pPrice} ر.س</span>
@@ -555,210 +560,63 @@ function renderAllSections() {
   renderProteinSubGrid(beefItems, 'beefGrid', 'لا توجد أصناف لحم مضافة لهذا الأسبوع');
   renderProteinSubGrid(otherProteinItems, 'otherProteinGrid', 'لا توجد أصناف أخرى في قسم البروتين لهذا الأسبوع');
 
-  // الكارب لحاله
+  // قسم الكارب (الضغط يضيف مباشرة للسلة بالوزن المحدد)
   const carbs = getWeekSection('carb');
   const cGrid = document.getElementById('carbGrid');
   cGrid.innerHTML = carbs.length ? carbs.map(c => {
-    const isSel = selectedCarb && selectedCarb.id === c.id;
-    const shownWeight = isSel ? selectedCarbWeight : 150;
-    const cCal = getCarbCalories(c, shownWeight);
-    const extraLabel = c.carbKind === 'pasta_potato' ? '+5 ر.س (150جم) / +6 ر.س (200جم)' : 'مشمول (150جم)';
+    const isPastaOrPotato = c.carbKind === 'pasta_potato';
+    const w = isPastaOrPotato ? selectedCarbWeight : 150;
+    const cCal = getCarbCalories(c, w);
+    const cPrice = getCarbPrice(c, w);
+    const titleWithWeight = `${c.name} (${w}جم)`;
+    const cartKey = `${c.id}_${w}`;
+    const qtyInCart = getCartQtyForKey(cartKey);
+    const priceLabel = cPrice > 0 ? `+${cPrice} ر.س` : 'مشمول (0 ر.س)';
     return `
-      <div class="item-card ${isSel ? 'selected' : ''}" onclick='selectCarb(${JSON.stringify(c)})'>
-        <div class="item-name">${c.name}</div>
+      <div class="item-card ${qtyInCart > 0 ? 'in-cart' : ''}" onclick='addItemDirectlyToCart(${JSON.stringify(cartKey)}, ${JSON.stringify(titleWithWeight)}, ${cPrice}, ${cCal})'>
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+          <div class="item-name">${c.name} (${w}جم)</div>
+          ${qtyInCart > 0 ? `<span class="qty-badge">${qtyInCart} في السلة</span>` : ''}
+        </div>
         <div class="item-meta">
-          <span class="cal-pill">${cCal} سعرة (${shownWeight}جم)</span>
-          <span class="price-tag">${extraLabel}</span>
+          <span class="cal-pill">${cCal} سعرة</span>
+          <span class="price-tag">${priceLabel}</span>
         </div>
       </div>`;
   }).join('') : '<div style="color:var(--muted)">لا توجد أصناف كارب مضافة لهذا الأسبوع</div>';
 
-  // الإضافات لحالها
-  const addons = getWeekSection('addons');
-  const aGrid = document.getElementById('addonsGrid');
-  aGrid.innerHTML = addons.length ? addons.map(a => {
-    const isSel = selectedAddons.some(x => x.id === a.id);
-    const aCal = Number(a.cal || 0);
-    return `
-      <div class="item-card ${isSel ? 'selected' : ''}" onclick='toggleAddon(${JSON.stringify(a)})'>
-        <div class="item-name">${a.name}</div>
-        <div class="item-meta">
-          <span class="cal-pill">+${aCal} سعرة</span>
-          <span class="price-tag">+${a.price} ر.س</span>
-        </div>
-      </div>`;
-  }).join('') : '<div style="color:var(--muted)">لا توجد إضافات لهذا الأسبوع</div>';
-
-  // السلطات، السناكات، المشروبات
-  renderStandaloneGrid('salads', 'saladsGrid');
-  renderStandaloneGrid('snacks', 'snacksGrid');
-  renderStandaloneGrid('drinks', 'drinksGrid');
-  updateSelectionPreview();
+  renderDirectGrid('addons', 'addonsGrid', 'لا توجد إضافات لهذا الأسبوع', true);
+  renderDirectGrid('salads', 'saladsGrid', 'لا توجد أصناف في هذا القسم حالياً', false);
+  renderDirectGrid('snacks', 'snacksGrid', 'لا توجد أصناف في هذا القسم حالياً', false);
+  renderDirectGrid('drinks', 'drinksGrid', 'لا توجد أصناف في هذا القسم حالياً', false);
 }
 
-function renderStandaloneGrid(sec, gridId) {
+function renderDirectGrid(sec, gridId, emptyText, isAddon) {
   const items = getWeekSection(sec);
   const grid = document.getElementById(gridId);
   grid.innerHTML = items.length ? items.map(item => {
+    const iPrice = Number(item.price || 0);
     const iCal = Number(item.cal || 0);
+    const qtyInCart = getCartQtyForKey(item.id);
     return `
-      <div class="item-card">
-        <div>
+      <div class="item-card ${qtyInCart > 0 ? 'in-cart' : ''}" onclick='addItemDirectlyToCart(${JSON.stringify(item.id)}, ${JSON.stringify(item.name)}, ${iPrice}, ${iCal})'>
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
           <div class="item-name">${item.name}</div>
-          <div style="margin-top:6px;"><span class="cal-pill">${iCal} سعرة</span></div>
+          ${qtyInCart > 0 ? `<span class="qty-badge">${qtyInCart} في السلة</span>` : ''}
         </div>
-        <div class="item-meta" style="margin-top:12px;">
-          <span class="price-tag">${item.price} ر.س</span>
-          <button class="btn-add-extra" onclick='addStandaloneToCart(${JSON.stringify(item)})'>+ أضف للسلة</button>
+        <div class="item-meta">
+          <span class="cal-pill">${isAddon ? '+' : ''}${iCal} سعرة</span>
+          <span class="price-tag">${isAddon ? '+' : ''}${iPrice} ر.س</span>
         </div>
       </div>`;
-  }).join('') : '<div style="color:var(--muted)">لا توجد أصناف في هذا القسم حالياً</div>';
-}
-
-function selectProtein(p) {
-  selectedProtein = (selectedProtein && selectedProtein.id === p.id) ? null : p;
-  renderAllSections();
-}
-
-function selectCarb(c) {
-  if (selectedCarb && selectedCarb.id === c.id) {
-    selectedCarb = null;
-    selectedCarbWeight = 150;
-    document.getElementById('carbWeightBox').style.display = 'none';
-  } else {
-    selectedCarb = c;
-    selectedCarbWeight = 150;
-    const wBox = document.getElementById('carbWeightBox');
-    if (c.carbKind === 'pasta_potato') {
-      wBox.style.display = 'flex';
-      document.getElementById('w150Btn').classList.add('active');
-      document.getElementById('w200Btn').classList.remove('active');
-    } else {
-      wBox.style.display = 'none';
-    }
-  }
-  renderAllSections();
+  }).join('') : `<div style="color:var(--muted)">${emptyText}</div>`;
 }
 
 function selectCarbWeight(w) {
   selectedCarbWeight = w;
   document.getElementById('w150Btn').classList.toggle('active', w === 150);
   document.getElementById('w200Btn').classList.toggle('active', w === 200);
-  updateSelectionPreview();
-}
-
-function toggleAddon(a) {
-  const idx = selectedAddons.findIndex(x => x.id === a.id);
-  if (idx >= 0) selectedAddons.splice(idx, 1);
-  else selectedAddons.push(a);
   renderAllSections();
-}
-
-function calculateCurrentSelectionPrice() {
-  let total = 0;
-  if (selectedProtein) {
-    total += Number(selectedProtein.price || PROTEIN_BASE_PRICES[selectedProtein.type] || 23);
-  }
-  if (selectedCarb && selectedCarb.carbKind === 'pasta_potato') {
-    total += (selectedCarbWeight === 200) ? Number(selectedCarb.price200 ?? 6) : Number(selectedCarb.price150 ?? 5);
-  }
-  selectedAddons.forEach(a => total += Number(a.price || 0));
-  return total;
-}
-
-function calculateCurrentSelectionCalories() {
-  let cal = 0;
-  if (selectedProtein) cal += Number(selectedProtein.cal || 0);
-  if (selectedCarb) cal += getCarbCalories(selectedCarb, selectedCarbWeight);
-  selectedAddons.forEach(a => cal += Number(a.cal || 0));
-  return cal;
-}
-
-function updateSelectionPreview() {
-  const parts = [];
-  if (selectedProtein) parts.push(`بروتين: ${selectedProtein.name}`);
-  if (selectedCarb) {
-    const wText = selectedCarb.carbKind === 'pasta_potato' ? ` (${selectedCarbWeight}جم)` : ' (150جم)';
-    parts.push(`كارب: ${selectedCarb.name}${wText}`);
-  }
-  if (selectedAddons.length) {
-    parts.push(`إضافات: ${selectedAddons.map(a => a.name).join('، ')}`);
-  }
-  document.getElementById('currentSelectionSummary').textContent =
-    parts.length ? `المحدد حالياً: ${parts.join(' + ')}` :
-    'لم يتم تحديد بروتين أو كارب بعد — يمكنك التنقل بين أقسام الدجاج، اللحم، باقي البروتين، الكارب، والإضافات.';
-
-  document.getElementById('currentMealPrice').textContent = `${calculateCurrentSelectionPrice()} ر.س`;
-  document.getElementById('currentMealCalories').textContent = `${calculateCurrentSelectionCalories()} سعرة`;
-}
-
-function goToCarbAfterProtein() {
-  if (!selectedProtein) {
-    alert("يرجى اختيار البروتين أولاً");
-    return;
-  }
-  const carbBtn = document.querySelectorAll('.tab-btn')[3];
-  switchTab('carb', carbBtn);
-}
-
-function goToAddonsAfterCarb() {
-  if (!selectedCarb) {
-    alert("يرجى اختيار الكارب أولاً");
-    return;
-  }
-  const addonsBtn = document.querySelectorAll('.tab-btn')[4];
-  switchTab('addons', addonsBtn);
-}
-
-function addSelectedToCart() {
-  if (!selectedProtein && !selectedCarb && selectedAddons.length === 0) {
-    alert("اختر صنفاً واحداً على الأقل من البروتين أو الكارب أو الإضافات أولاً.");
-    return;
-  }
-  const price = calculateCurrentSelectionPrice();
-  const unitCalories = calculateCurrentSelectionCalories();
-  const parts = [];
-  if (selectedProtein) parts.push(selectedProtein.name);
-  if (selectedCarb) {
-    const carbWeightText = selectedCarb.carbKind === 'pasta_potato' ? ` (${selectedCarbWeight}جم)` : ' (150جم)';
-    parts.push(`${selectedCarb.name}${carbWeightText}`);
-  }
-  if (selectedAddons.length) parts.push(`إضافات: ${selectedAddons.map(a => a.name).join('، ')}`);
-
-  cart.push({
-    id: 'meal_' + Date.now(),
-    title: `وجبة: ${parts.join(' + ')}`,
-    unitPrice: price,
-    unitCalories,
-    qty: 1,
-    isCustomMeal: true
-  });
-
-  selectedProtein = null;
-  selectedCarb = null;
-  selectedCarbWeight = 150;
-  selectedAddons = [];
-  document.getElementById('carbWeightBox').style.display = 'none';
-  renderAllSections();
-  updateCartUI();
-}
-
-function addStandaloneToCart(item) {
-  const unitCal = Number(item.cal || 0);
-  const existing = cart.find(c => c.itemId === item.id);
-  if (existing) {
-    existing.qty += 1;
-  } else {
-    cart.push({
-      id: 'item_' + Date.now(),
-      itemId: item.id,
-      title: item.name,
-      unitPrice: Number(item.price || 0),
-      unitCalories: unitCal,
-      qty: 1
-    });
-  }
-  updateCartUI();
 }
 
 function updateCartUI() {
@@ -779,8 +637,6 @@ function switchTab(tabName, btn) {
     const el = document.getElementById('tab-' + t);
     if (el) el.style.display = (t === tabName) ? 'block' : 'none';
   });
-  const showSelCard = ['chicken', 'beef', 'other_protein', 'carb', 'addons'].includes(tabName);
-  document.getElementById('currentSelectionCard').style.display = showSelCard ? 'block' : 'none';
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -790,7 +646,7 @@ function openCheckout() {
     return;
   }
   if (cart.length === 0) {
-    alert("السلة فارغة! أضف وجبة أو صنف أولاً.");
+    alert("السلة فارغة! اضغط على أي صنف لإضافته أولاً.");
     return;
   }
   renderCartItems();
@@ -829,6 +685,7 @@ function changeQty(idx, delta) {
   cart[idx].qty += delta;
   if (cart[idx].qty <= 0) cart.splice(idx, 1);
   updateCartUI();
+  renderAllSections();
   if (cart.length === 0) closeCheckout();
   else renderCartItems();
 }
@@ -914,6 +771,7 @@ async function submitOrder() {
     alertBox.innerHTML = `<div class="alert-box alert-success">✅ تم إرسال طلبك رقم #${orderNumber} بنجاح! مجموع الحساب: ${total} ر.س • مجموع السعرات: ${totalCalories} سعرة.</div>`;
     cart = [];
     updateCartUI();
+    renderAllSections();
     document.getElementById('cartItemsList').innerHTML = '';
     setTimeout(() => {
       closeCheckout();
