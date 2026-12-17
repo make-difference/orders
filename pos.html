@@ -103,8 +103,14 @@
 
 <header>
   <div>
-    <strong style="font-size:1.15rem; color:var(--accent);">شاشة استقبال الطلبات (Sunmi)</strong>
-    <div style="font-size:0.8rem; color:var(--muted);">استلام من المطعم • تحديث لحظي</div>
+    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+      <strong style="font-size:1.15rem; color:var(--accent);" id="posTitle">شاشة استقبال الطلبات (Sunmi)</strong>
+      <select id="branchSelect" onchange="switchPosBranch(this.value)" style="width:auto; padding:5px 10px; border-radius:8px; background:#22222a; color:#facc15; border:1px solid #facc15; font-weight:800; cursor:pointer;">
+        <option value="hayah">📍 جهاز فرع الهيئة</option>
+        <option value="balad">📍 جهاز فرع البلد</option>
+      </select>
+    </div>
+    <div style="font-size:0.8rem; color:var(--muted);" id="posSubtitle">استلام من المطعم • تحديث لحظي</div>
   </div>
   <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
     <button type="button" class="btn btn-pause" id="pauseToggleBtn" onclick="togglePauseOrdering()">⏸️ متوقف مؤقتاً (إيقاف الطلبات)</button>
@@ -137,9 +143,42 @@ let audioEnabled = false;
 let audioCtx = null;
 let knownOrderIds = new Set();
 let isFirstLoad = true;
+function detectInitialBranch() {
+  const params = new URLSearchParams(window.location.search);
+  const qBranch = (params.get('branch') || '').toLowerCase();
+  if (qBranch === 'balad' || qBranch === 'البلد') return 'balad';
+  if (qBranch === 'hayah' || qBranch === 'الهيئة') return 'hayah';
+  const saved = localStorage.getItem('md_pos_branch');
+  return (saved === 'balad') ? 'balad' : 'hayah';
+}
+
+let currentBranch = detectInitialBranch();
 let ordersMap = {};
 let isPaused = false;
 let isFetching = false;
+
+function getBranchBasePath() {
+  return `${FIREBASE_DB_URL}/${DB_BASE_PATH}/branches/${currentBranch}`;
+}
+
+function applyBranchUI() {
+  const sel = document.getElementById('branchSelect');
+  if (sel) sel.value = currentBranch;
+  const label = currentBranch === 'balad' ? 'فرع البلد' : 'فرع الهيئة';
+  document.getElementById('posTitle').textContent = `شاشة استقبال الطلبات — ${label}`;
+  document.getElementById('posSubtitle').textContent = `طلبات ${label} فقط • تحديث لحظي`;
+}
+
+function switchPosBranch(nextBranch) {
+  if (nextBranch !== 'hayah' && nextBranch !== 'balad') return;
+  currentBranch = nextBranch;
+  localStorage.setItem('md_pos_branch', currentBranch);
+  knownOrderIds = new Set();
+  isFirstLoad = true;
+  ordersMap = {};
+  applyBranchUI();
+  fetchOrdersAndSettings();
+}
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -201,7 +240,7 @@ function renderPauseButton() {
 async function togglePauseOrdering() {
   const nextState = !isPaused;
   try {
-    const res = await fetch(`${FIREBASE_DB_URL}/${DB_BASE_PATH}/settings/paused.json`, {
+    const res = await fetch(`${getBranchBasePath()}/settings/paused.json`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(nextState)
@@ -225,8 +264,8 @@ async function fetchOrdersAndSettings() {
   isFetching = true;
   try {
     const [ordersRes, pauseRes] = await Promise.all([
-      fetch(`${FIREBASE_DB_URL}/${DB_BASE_PATH}/orders.json`, { cache: 'no-store' }),
-      fetch(`${FIREBASE_DB_URL}/${DB_BASE_PATH}/settings/paused.json`, { cache: 'no-store' })
+      fetch(`${getBranchBasePath()}/orders.json`, { cache: 'no-store' }),
+      fetch(`${getBranchBasePath()}/settings/paused.json`, { cache: 'no-store' })
     ]);
     if (!ordersRes.ok || !pauseRes.ok) throw new Error("HTTP error");
 
@@ -323,7 +362,7 @@ function renderOrders() {
 }
 
 async function updateOrderStatus(id, status) {
-  await fetch(`${FIREBASE_DB_URL}/${DB_BASE_PATH}/orders/${id}/status.json`, {
+  await fetch(`${getBranchBasePath()}/orders/${id}/status.json`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(status)
@@ -370,11 +409,8 @@ function buildReceiptText(o) {
     lines.push(`ملاحظات: ${o.notes}`);
   }
   lines.push("================================");
-  lines.push("
-
-");
-  return lines.join("
-");
+  lines.push("\n\n");
+  return lines.join("\n");
 }
 
 function printSunmiRawBT(o) {
@@ -392,6 +428,7 @@ function printSunmiRawBT(o) {
   printArea.style.display = 'none';
 }
 
+applyBranchUI();
 fetchOrdersAndSettings();
 setInterval(fetchOrdersAndSettings, 2000);
 </script>
