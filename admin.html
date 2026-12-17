@@ -65,7 +65,7 @@
   </div>
   <div style="display:flex; gap:10px; align-items:center;">
     <span id="activeWeekLabel" style="background:rgba(34,197,94,0.15); color:#86efac; padding:6px 12px; border-radius:999px; font-weight:700; font-size:0.85rem;">الأسبوع النشط للعملاء: 1</span>
-    <button class="btn btn-accent" onclick="saveMenuToFirebase()">💾 حفظ التغييرات</button>
+    <button type="button" class="btn btn-accent" onclick="saveMenuToFirebase()">💾 حفظ التغييرات</button>
   </div>
 </header>
 
@@ -73,13 +73,13 @@
   <div class="card">
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
       <h3 style="margin:0;">1. اختر الأسبوع للتعديل عليه</h3>
-      <button class="btn btn-success" onclick="setAsActiveWeek()">✅ تفعيل هذا الأسبوع ليظهر للعملاء الآن</button>
+      <button type="button" class="btn btn-success" onclick="setAsActiveWeek()">✅ تفعيل هذا الأسبوع ليظهر للعملاء الآن</button>
     </div>
     <div class="week-selector">
-      <button class="week-btn editing" id="wkBtn1" onclick="selectEditWeek(1)">الأسبوع 1</button>
-      <button class="week-btn" id="wkBtn2" onclick="selectEditWeek(2)">الأسبوع 2</button>
-      <button class="week-btn" id="wkBtn3" onclick="selectEditWeek(3)">الأسبوع 3</button>
-      <button class="week-btn" id="wkBtn4" onclick="selectEditWeek(4)">الأسبوع 4</button>
+      <button type="button" class="week-btn editing" id="wkBtn1" onclick="selectEditWeek(1)">الأسبوع 1</button>
+      <button type="button" class="week-btn" id="wkBtn2" onclick="selectEditWeek(2)">الأسبوع 2</button>
+      <button type="button" class="week-btn" id="wkBtn3" onclick="selectEditWeek(3)">الأسبوع 3</button>
+      <button type="button" class="week-btn" id="wkBtn4" onclick="selectEditWeek(4)">الأسبوع 4</button>
     </div>
   </div>
 
@@ -133,7 +133,7 @@
       </div>
 
       <div>
-        <button class="btn btn-accent" style="width:100%;" onclick="addNewItem()">+ إضافة الصنف</button>
+        <button type="button" class="btn btn-accent" style="width:100%;" onclick="addNewItem()">+ إضافة الصنف</button>
       </div>
     </div>
   </div>
@@ -142,14 +142,10 @@
 </div>
 
 <script>
-
-// ==========================================
-// إعدادات قاعدة البيانات (Firebase Realtime DB)
-// يمكنك تغيير الرابط أدناه لقاعدة بياناتك الخاصة
-// ==========================================
 const FIREBASE_DB_URL = "https://md-orders-c4d9d-default-rtdb.firebaseio.com";
 const DB_BASE_PATH = "restaurant_system_v1";
 
+const EMPTY_WEEK = () => ({ protein: [], carb: [], addons: [], salads: [], snacks: [], drinks: [] });
 
 const DEFAULT_MENU_DATA = {
   activeWeek: 1,
@@ -193,12 +189,11 @@ const DEFAULT_MENU_DATA = {
         { id: "d3", name: "مشروب غازي دايت", price: 4, cal: 1, available: true }
       ]
     },
-    2: { protein: [], carb: [], addons: [], salads: [], snacks: [], drinks: [] },
-    3: { protein: [], carb: [], addons: [], salads: [], snacks: [], drinks: [] },
-    4: { protein: [], carb: [], addons: [], salads: [], snacks: [], drinks: [] }
+    2: EMPTY_WEEK(),
+    3: EMPTY_WEEK(),
+    4: EMPTY_WEEK()
   }
 };
-
 
 let menuData = JSON.parse(JSON.stringify(DEFAULT_MENU_DATA));
 let editWeek = 1;
@@ -214,12 +209,37 @@ const SECTION_LABELS = {
 
 const PROTEIN_PRICES = { chicken: 23, fish: 29, beef: 30, salmon: 34, shrimp: 34 };
 
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function normalizeMenuData(raw) {
+  const normalized = {
+    activeWeek: Number(raw?.activeWeek) || 1,
+    weeks: {}
+  };
+  for (let w = 1; w <= 4; w++) {
+    const srcWk = (raw?.weeks && raw.weeks[w]) ? raw.weeks[w] : {};
+    normalized.weeks[w] = EMPTY_WEEK();
+    Object.keys(SECTION_LABELS).forEach(sec => {
+      const val = srcWk[sec];
+      normalized.weeks[w][sec] = Array.isArray(val) ? val.filter(Boolean) : Object.values(val || {}).filter(Boolean);
+    });
+  }
+  return normalized;
+}
+
 async function initAdmin() {
   try {
-    const res = await fetch(`${FIREBASE_DB_URL}/${DB_BASE_PATH}/menu.json`);
+    const res = await fetch(`${FIREBASE_DB_URL}/${DB_BASE_PATH}/menu.json`, { cache: 'no-store' });
     const data = await res.json();
-    if (data && data.weeks) {
-      menuData = data;
+    if (data && typeof data === 'object') {
+      menuData = normalizeMenuData(data);
     }
   } catch (e) {}
   updateHeaderLabels();
@@ -270,10 +290,8 @@ function addNewItem() {
     return;
   }
 
-  if (!menuData.weeks[editWeek]) {
-    menuData.weeks[editWeek] = { protein: [], carb: [], addons: [], salads: [], snacks: [], drinks: [] };
-  }
-  if (!menuData.weeks[editWeek][cat]) menuData.weeks[editWeek][cat] = [];
+  if (!menuData.weeks[editWeek]) menuData.weeks[editWeek] = EMPTY_WEEK();
+  if (!Array.isArray(menuData.weeks[editWeek][cat])) menuData.weeks[editWeek][cat] = [];
 
   const newItem = {
     id: cat + '_' + Date.now(),
@@ -305,7 +323,7 @@ function addNewItem() {
 
 function renderSections() {
   const container = document.getElementById('sectionsContainer');
-  const wkData = menuData.weeks[editWeek] || {};
+  const wkData = menuData.weeks[editWeek] || EMPTY_WEEK();
 
   container.innerHTML = Object.entries(SECTION_LABELS).map(([secKey, secTitle]) => {
     const items = wkData[secKey] || [];
@@ -325,15 +343,15 @@ function renderSections() {
           return `
             <div class="item-row ${item.available === false ? 'unavailable' : ''}">
               <div>
-                <strong>${item.name}</strong>
-                <div style="font-size:0.85rem; color:var(--accent);">${detailsText}</div>
+                <strong>${escapeHtml(item.name)}</strong>
+                <div style="font-size:0.85rem; color:var(--accent);">${escapeHtml(detailsText)}</div>
               </div>
               <div style="display:flex; gap:8px;">
-                <button class="btn" style="background:#27272a; color:#fff;" onclick="editItem('${secKey}', ${idx})">✏️ تعديل</button>
-                <button class="btn" style="background:${item.available === false ? '#22c55e' : '#eab308'}; color:#000;" onclick="toggleAvailable('${secKey}', ${idx})">
+                <button type="button" class="btn" style="background:#27272a; color:#fff;" onclick="editItem('${secKey}', ${idx})">✏️ تعديل</button>
+                <button type="button" class="btn" style="background:${item.available === false ? '#22c55e' : '#eab308'}; color:#000;" onclick="toggleAvailable('${secKey}', ${idx})">
                   ${item.available === false ? 'تفعيل' : 'إيقاف مؤقت'}
                 </button>
-                <button class="btn btn-danger" onclick="deleteItem('${secKey}', ${idx})">حذف</button>
+                <button type="button" class="btn btn-danger" onclick="deleteItem('${secKey}', ${idx})">حذف</button>
               </div>
             </div>`;
         }).join('')}
@@ -389,7 +407,7 @@ async function saveMenuToFirebase() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(menuData)
     });
-    if (!res.ok) throw new Error("خطأ في الحفظ");
+    if (!res.ok) throw new Error("خطأ في الحفظ (" + res.status + ")");
     alert("✅ تم حفظ المنيو وتحديثه بنجاح!");
   } catch (e) {
     alert("تعذر الحفظ في قاعدة البيانات: " + e.message);
