@@ -88,6 +88,7 @@
     .qty-badge {
       display: inline-block; background: var(--accent); color: #000;
       border-radius: 999px; padding: 1px 9px; font-size: 0.78rem; font-weight: 800;
+      white-space: nowrap;
     }
     .item-meta {
       display: flex; justify-content: space-between; align-items: center;
@@ -194,14 +195,14 @@
   </div>
 
   <div class="tabs">
-    <button class="tab-btn active" onclick="switchTab('chicken', this)">🍗 دجاج</button>
-    <button class="tab-btn" onclick="switchTab('beef', this)">🥩 لحم</button>
-    <button class="tab-btn" onclick="switchTab('other_protein', this)">🐟 باقي البروتين</button>
-    <button class="tab-btn" onclick="switchTab('carb', this)">🍚 الكارب</button>
-    <button class="tab-btn" onclick="switchTab('addons', this)">➕ الإضافات</button>
-    <button class="tab-btn" onclick="switchTab('salads', this)">🥗 السلطات</button>
-    <button class="tab-btn" onclick="switchTab('snacks', this)">🍪 السناكات</button>
-    <button class="tab-btn" onclick="switchTab('drinks', this)">🥤 المشروبات</button>
+    <button type="button" class="tab-btn active" onclick="switchTab('chicken', this)">🍗 دجاج</button>
+    <button type="button" class="tab-btn" onclick="switchTab('beef', this)">🥩 لحم</button>
+    <button type="button" class="tab-btn" onclick="switchTab('other_protein', this)">🐟 البحريات</button>
+    <button type="button" class="tab-btn" onclick="switchTab('carb', this)">🍚 الكارب</button>
+    <button type="button" class="tab-btn" onclick="switchTab('addons', this)">➕ الإضافات</button>
+    <button type="button" class="tab-btn" onclick="switchTab('salads', this)">🥗 السلطات</button>
+    <button type="button" class="tab-btn" onclick="switchTab('snacks', this)">🍪 السناكات</button>
+    <button type="button" class="tab-btn" onclick="switchTab('drinks', this)">🥤 المشروبات</button>
   </div>
 
   <!-- 1. قسم الدجاج -->
@@ -230,7 +231,7 @@
   <div id="tab-other_protein" style="display:none;">
     <div class="section-card">
       <div class="section-title">
-        <span>🐟 قسم باقي البروتين (150 جم)</span>
+        <span>🐟 قسم البحريات (150 جم)</span>
         <small>اضغط على الصنف لإضافته للسلة مباشرة</small>
       </div>
       <div class="grid" id="otherProteinGrid"></div>
@@ -312,7 +313,7 @@
         <div style="font-size:1.2rem; font-weight:800; color:#86efac;" id="cartCalories">0 سعرة</div>
       </div>
     </div>
-    <button class="btn-primary" id="openCheckoutBtn" style="width:auto; padding:12px 24px;" onclick="openCheckout()">مراجعة وإرسال الطلب</button>
+    <button type="button" class="btn-primary" id="openCheckoutBtn" style="width:auto; padding:12px 24px;" onclick="openCheckout()">مراجعة وإرسال الطلب</button>
   </div>
 </div>
 
@@ -321,11 +322,19 @@
   <div class="modal">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
       <h2 style="margin:0; font-size:1.2rem;">إتمام الطلب (استلام من المطعم)</h2>
-      <button onclick="closeCheckout()" style="background:none; border:none; color:#fff; font-size:1.4rem; cursor:pointer;">✕</button>
+      <button type="button" onclick="closeCheckout()" style="background:none; border:none; color:#fff; font-size:1.4rem; cursor:pointer;">✕</button>
     </div>
 
     <div id="checkoutAlert"></div>
     <div id="cartItemsList" style="margin-bottom:16px;"></div>
+
+        <div class="form-group">
+      <label>فرع الاستلام * <span style="color:var(--accent); font-size:0.8rem;">(إلزامي)</span></label>
+      <div class="pay-options">
+        <div class="pay-btn" id="branchHayahBtn" onclick="setPickupBranch('فرع الهيئة')">📍 فرع الهيئة</div>
+        <div class="pay-btn" id="branchBaladBtn" onclick="setPickupBranch('فرع البلد')">📍 فرع البلد</div>
+      </div>
+    </div>
 
     <div class="form-group">
       <label>طريقة الدفع *</label>
@@ -366,7 +375,7 @@
       </div>
     </div>
 
-    <button class="btn-primary" id="submitOrderBtn" onclick="submitOrder()">تأكيد وإرسال الطلب للمطعم</button>
+    <button type="button" class="btn-primary" id="submitOrderBtn" onclick="submitOrder()">تأكيد وإرسال الطلب للمطعم</button>
   </div>
 </div>
 
@@ -425,12 +434,15 @@ const DEFAULT_MENU_DATA = {
 const ALL_TABS = ['chicken', 'beef', 'other_protein', 'carb', 'addons', 'salads', 'snacks', 'drinks'];
 
 let menuData = JSON.parse(JSON.stringify(DEFAULT_MENU_DATA));
+let hasRemoteMenu = false;
 let isOrderingPaused = false;
 let currentWeek = 1;
 let selectedCarbWeight = 150;
 let cart = [];
+let pickupBranch = '';
 let paymentMethod = 'restaurant';
 let toastTimer = null;
+let isLoadingState = false;
 
 const PROTEIN_BASE_PRICES = {
   chicken: 23,
@@ -439,6 +451,15 @@ const PROTEIN_BASE_PRICES = {
   salmon: 34,
   shrimp: 34
 };
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 function showAddedToast(itemName) {
   const toast = document.getElementById('toastMsg');
@@ -471,6 +492,14 @@ function addItemDirectlyToCart(cartKey, title, unitPrice, unitCalories) {
   showAddedToast(title);
 }
 
+function handleCardClick(el) {
+  const cartKey = el.dataset.key;
+  const title = el.dataset.title;
+  const price = Number(el.dataset.price || 0);
+  const cal = Number(el.dataset.cal || 0);
+  addItemDirectlyToCart(cartKey, title, price, cal);
+}
+
 function getCarbCalories(carb, weight) {
   if (!carb) return 0;
   const baseCal = Number(carb.cal150 ?? carb.cal ?? 0);
@@ -492,10 +521,12 @@ function getCarbPrice(carb, weight) {
 }
 
 async function loadStateFromFirebase() {
+  if (isLoadingState) return;
+  isLoadingState = true;
   try {
     const [menuRes, pauseRes] = await Promise.all([
-      fetch(`${FIREBASE_DB_URL}/${DB_BASE_PATH}/menu.json`),
-      fetch(`${FIREBASE_DB_URL}/${DB_BASE_PATH}/settings/paused.json`)
+      fetch(`${FIREBASE_DB_URL}/${DB_BASE_PATH}/menu.json`, { cache: 'no-store' }),
+      fetch(`${FIREBASE_DB_URL}/${DB_BASE_PATH}/settings/paused.json`, { cache: 'no-store' })
     ]);
     const data = await menuRes.json();
     const pausedVal = await pauseRes.json();
@@ -503,12 +534,15 @@ async function loadStateFromFirebase() {
     isOrderingPaused = Boolean(pausedVal);
     applyPauseStateUI();
 
-    if (data && data.weeks) {
+    if (data && typeof data === 'object') {
+      hasRemoteMenu = true;
       menuData = data;
-      currentWeek = data.activeWeek || 1;
+      currentWeek = Number(data.activeWeek) || 1;
     }
   } catch (e) {
     console.warn("Using fallback menu:", e);
+  } finally {
+    isLoadingState = false;
   }
   document.getElementById("weekBadge").textContent = `منيو الأسبوع ${currentWeek}`;
   renderAllSections();
@@ -525,21 +559,31 @@ function applyPauseStateUI() {
 }
 
 function getWeekSection(sec) {
-  const wk = (menuData.weeks && menuData.weeks[currentWeek]) ? menuData.weeks[currentWeek] : DEFAULT_MENU_DATA.weeks[1];
-  const list = wk[sec] || [];
-  return list.filter(item => item.available !== false);
+  let wk;
+  if (hasRemoteMenu) {
+    wk = (menuData.weeks && menuData.weeks[currentWeek]) ? menuData.weeks[currentWeek] : {};
+  } else {
+    wk = DEFAULT_MENU_DATA.weeks[currentWeek] || DEFAULT_MENU_DATA.weeks[1];
+  }
+  const list = Array.isArray(wk[sec]) ? wk[sec] : Object.values(wk[sec] || {});
+  return list.filter(item => item && item.available !== false);
 }
 
 function renderProteinSubGrid(items, gridId, emptyText) {
   const grid = document.getElementById(gridId);
   grid.innerHTML = items.length ? items.map(p => {
-    const pPrice = Number(p.price || PROTEIN_BASE_PRICES[p.type] || 23);
+    const pPrice = Number(p.price ?? PROTEIN_BASE_PRICES[p.type] ?? 23);
     const pCal = Number(p.cal || 0);
     const qtyInCart = getCartQtyForKey(p.id);
     return `
-      <div class="item-card ${qtyInCart > 0 ? 'in-cart' : ''}" onclick='addItemDirectlyToCart(${JSON.stringify(p.id)}, ${JSON.stringify(p.name)}, ${pPrice}, ${pCal})'>
+      <div class="item-card ${qtyInCart > 0 ? 'in-cart' : ''}"
+           data-key="${escapeHtml(p.id)}"
+           data-title="${escapeHtml(p.name)}"
+           data-price="${pPrice}"
+           data-cal="${pCal}"
+           onclick="handleCardClick(this)">
         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
-          <div class="item-name">${p.name}</div>
+          <div class="item-name">${escapeHtml(p.name)}</div>
           ${qtyInCart > 0 ? `<span class="qty-badge">${qtyInCart} في السلة</span>` : ''}
         </div>
         <div class="item-meta">
@@ -560,7 +604,6 @@ function renderAllSections() {
   renderProteinSubGrid(beefItems, 'beefGrid', 'لا توجد أصناف لحم مضافة لهذا الأسبوع');
   renderProteinSubGrid(otherProteinItems, 'otherProteinGrid', 'لا توجد أصناف أخرى في قسم البروتين لهذا الأسبوع');
 
-  // قسم الكارب (الضغط يضيف مباشرة للسلة بالوزن المحدد)
   const carbs = getWeekSection('carb');
   const cGrid = document.getElementById('carbGrid');
   cGrid.innerHTML = carbs.length ? carbs.map(c => {
@@ -573,9 +616,14 @@ function renderAllSections() {
     const qtyInCart = getCartQtyForKey(cartKey);
     const priceLabel = cPrice > 0 ? `+${cPrice} ر.س` : 'مشمول (0 ر.س)';
     return `
-      <div class="item-card ${qtyInCart > 0 ? 'in-cart' : ''}" onclick='addItemDirectlyToCart(${JSON.stringify(cartKey)}, ${JSON.stringify(titleWithWeight)}, ${cPrice}, ${cCal})'>
+      <div class="item-card ${qtyInCart > 0 ? 'in-cart' : ''}"
+           data-key="${escapeHtml(cartKey)}"
+           data-title="${escapeHtml(titleWithWeight)}"
+           data-price="${cPrice}"
+           data-cal="${cCal}"
+           onclick="handleCardClick(this)">
         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
-          <div class="item-name">${c.name} (${w}جم)</div>
+          <div class="item-name">${escapeHtml(titleWithWeight)}</div>
           ${qtyInCart > 0 ? `<span class="qty-badge">${qtyInCart} في السلة</span>` : ''}
         </div>
         <div class="item-meta">
@@ -599,9 +647,14 @@ function renderDirectGrid(sec, gridId, emptyText, isAddon) {
     const iCal = Number(item.cal || 0);
     const qtyInCart = getCartQtyForKey(item.id);
     return `
-      <div class="item-card ${qtyInCart > 0 ? 'in-cart' : ''}" onclick='addItemDirectlyToCart(${JSON.stringify(item.id)}, ${JSON.stringify(item.name)}, ${iPrice}, ${iCal})'>
+      <div class="item-card ${qtyInCart > 0 ? 'in-cart' : ''}"
+           data-key="${escapeHtml(item.id)}"
+           data-title="${escapeHtml(item.name)}"
+           data-price="${iPrice}"
+           data-cal="${iCal}"
+           onclick="handleCardClick(this)">
         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
-          <div class="item-name">${item.name}</div>
+          <div class="item-name">${escapeHtml(item.name)}</div>
           ${qtyInCart > 0 ? `<span class="qty-badge">${qtyInCart} في السلة</span>` : ''}
         </div>
         <div class="item-meta">
@@ -665,16 +718,16 @@ function renderCartItems() {
     return `
       <div class="cart-item">
         <div style="flex:1;">
-          <div style="font-weight:700; font-size:0.92rem;">${item.title}</div>
+          <div style="font-weight:700; font-size:0.92rem;">${escapeHtml(item.title)}</div>
           <div style="font-size:0.85rem; font-weight:700;">
             <span style="color:var(--accent);">${item.unitPrice * item.qty} ر.س</span>
             <span style="color:#86efac; margin-right:8px;">• ${itemCal} سعرة</span>
           </div>
         </div>
         <div class="qty-controls">
-          <button class="qty-btn" onclick="changeQty(${idx}, -1)">-</button>
+          <button type="button" class="qty-btn" onclick="changeQty(${idx}, -1)">-</button>
           <span style="font-weight:800;">${item.qty}</span>
-          <button class="qty-btn" onclick="changeQty(${idx}, 1)">+</button>
+          <button type="button" class="qty-btn" onclick="changeQty(${idx}, 1)">+</button>
         </div>
       </div>`;
   }).join('');
@@ -682,12 +735,19 @@ function renderCartItems() {
 }
 
 function changeQty(idx, delta) {
+  if (!cart[idx]) return;
   cart[idx].qty += delta;
   if (cart[idx].qty <= 0) cart.splice(idx, 1);
   updateCartUI();
   renderAllSections();
   if (cart.length === 0) closeCheckout();
   else renderCartItems();
+}
+
+function setPickupBranch(branch) {
+  pickupBranch = branch;
+  document.getElementById('branchHayahBtn').classList.toggle('active', branch === 'فرع الهيئة');
+  document.getElementById('branchBaladBtn').classList.toggle('active', branch === 'فرع البلد');
 }
 
 function setPaymentMethod(method) {
@@ -718,6 +778,15 @@ async function submitOrder() {
     alertBox.innerHTML = '<div class="alert-box alert-error">استقبال الطلبات متوقف مؤقتاً في المطعم حالياً</div>';
     return;
   }
+  if (cart.length === 0) {
+    alertBox.innerHTML = '<div class="alert-box alert-error">السلة فارغة!</div>';
+    return;
+  }
+
+  if (!pickupBranch) {
+    alertBox.innerHTML = '<div class="alert-box alert-error">يرجى اختيار فرع الاستلام (فرع الهيئة أو فرع البلد)</div>';
+    return;
+  }
 
   const name = document.getElementById('custName').value.trim();
   const phone = document.getElementById('custPhone').value.trim();
@@ -742,7 +811,8 @@ async function submitOrder() {
   const orderNumber = Math.floor(1000 + Math.random() * 9000);
   const orderPayload = {
     orderNumber,
-    orderType: "استلام من المطعم",
+    orderType: `استلام من ${pickupBranch}`,
+    pickupBranch,
     paymentMethod: paymentMethod === 'subscription' ? 'اشتراك' : 'دفع في المطعم',
     subscriptionNumber: paymentMethod === 'subscription' ? subNumber : '',
     customerName: name,
@@ -766,7 +836,7 @@ async function submitOrder() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(orderPayload)
     });
-    if (!res.ok) throw new Error("فشل الاتصال بقاعدة البيانات");
+    if (!res.ok) throw new Error("فشل الاتصال بقاعدة البيانات (" + res.status + ")");
 
     alertBox.innerHTML = `<div class="alert-box alert-success">✅ تم إرسال طلبك رقم #${orderNumber} بنجاح! مجموع الحساب: ${total} ر.س • مجموع السعرات: ${totalCalories} سعرة.</div>`;
     cart = [];
@@ -779,7 +849,7 @@ async function submitOrder() {
       btn.textContent = "تأكيد وإرسال الطلب للمطعم";
     }, 2500);
   } catch (err) {
-    alertBox.innerHTML = `<div class="alert-box alert-error">حدث خطأ أثناء الإرسال: ${err.message}</div>`;
+    alertBox.innerHTML = `<div class="alert-box alert-error">حدث خطأ أثناء الإرسال: ${escapeHtml(err.message)}</div>`;
     btn.disabled = false;
     btn.textContent = "تأكيد وإرسال الطلب للمطعم";
   }
