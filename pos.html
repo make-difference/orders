@@ -107,9 +107,9 @@
     <div style="font-size:0.8rem; color:var(--muted);">استلام من المطعم • تحديث لحظي</div>
   </div>
   <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-    <button class="btn btn-pause" id="pauseToggleBtn" onclick="togglePauseOrdering()">⏸️ متوقف مؤقتاً (إيقاف الطلبات)</button>
-    <div class="status-pill"><span class="dot"></span> <span id="connStatus">متصل</span></div>
-    <button class="btn btn-sound" id="soundToggleBtn" onclick="enableAudio()">🔔 تفعيل الصوت والطباعة التلقائية</button>
+    <button type="button" class="btn btn-pause" id="pauseToggleBtn" onclick="togglePauseOrdering()">⏸️ متوقف مؤقتاً (إيقاف الطلبات)</button>
+    <div class="status-pill"><span class="dot" id="connDot"></span> <span id="connStatus">متصل</span></div>
+    <button type="button" class="btn btn-sound" id="soundToggleBtn" onclick="enableAudio()">🔔 تفعيل الصوت والطباعة التلقائية</button>
   </div>
 </header>
 
@@ -130,14 +130,8 @@
 <div id="printArea" style="display:none;"></div>
 
 <script>
-
-// ==========================================
-// إعدادات قاعدة البيانات (Firebase Realtime DB)
-// يمكنك تغيير الرابط أدناه لقاعدة بياناتك الخاصة
-// ==========================================
 const FIREBASE_DB_URL = "https://md-orders-c4d9d-default-rtdb.firebaseio.com";
 const DB_BASE_PATH = "restaurant_system_v1";
-
 
 let audioEnabled = false;
 let audioCtx = null;
@@ -145,6 +139,16 @@ let knownOrderIds = new Set();
 let isFirstLoad = true;
 let ordersMap = {};
 let isPaused = false;
+let isFetching = false;
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 function enableAudio() {
   audioEnabled = true;
@@ -176,7 +180,7 @@ function playBeep() {
 }
 
 setInterval(() => {
-  const hasNew = Object.values(ordersMap).some(o => o.status === 'new');
+  const hasNew = Object.values(ordersMap).some(o => o && o.status === 'new');
   if (hasNew && audioEnabled) playBeep();
 }, 4000);
 
@@ -197,11 +201,12 @@ function renderPauseButton() {
 async function togglePauseOrdering() {
   const nextState = !isPaused;
   try {
-    await fetch(`${FIREBASE_DB_URL}/${DB_BASE_PATH}/settings/paused.json`, {
+    const res = await fetch(`${FIREBASE_DB_URL}/${DB_BASE_PATH}/settings/paused.json`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(nextState)
     });
+    if (!res.ok) throw new Error("HTTP " + res.status);
     isPaused = nextState;
     renderPauseButton();
   } catch (e) {
@@ -211,15 +216,20 @@ async function togglePauseOrdering() {
 
 function computeOrderCalories(o) {
   if (typeof o.totalCalories === 'number') return o.totalCalories;
-  return (o.items || []).reduce((sum, it) => sum + ((it.unitCalories || 0) * (it.qty || 1)), 0);
+  const items = Array.isArray(o.items) ? o.items : Object.values(o.items || {});
+  return items.reduce((sum, it) => sum + ((Number(it?.unitCalories) || 0) * (Number(it?.qty) || 1)), 0);
 }
 
 async function fetchOrdersAndSettings() {
+  if (isFetching) return;
+  isFetching = true;
   try {
     const [ordersRes, pauseRes] = await Promise.all([
-      fetch(`${FIREBASE_DB_URL}/${DB_BASE_PATH}/orders.json`),
-      fetch(`${FIREBASE_DB_URL}/${DB_BASE_PATH}/settings/paused.json`)
+      fetch(`${FIREBASE_DB_URL}/${DB_BASE_PATH}/orders.json`, { cache: 'no-store' }),
+      fetch(`${FIREBASE_DB_URL}/${DB_BASE_PATH}/settings/paused.json`, { cache: 'no-store' })
     ]);
+    if (!ordersRes.ok || !pauseRes.ok) throw new Error("HTTP error");
+
     const data = await ordersRes.json();
     const pauseVal = await pauseRes.json();
 
@@ -227,9 +237,11 @@ async function fetchOrdersAndSettings() {
     renderPauseButton();
 
     document.getElementById('connStatus').textContent = "متصل لحظياً";
-    ordersMap = data || {};
+    document.getElementById('connDot').style.background = "var(--done)";
+    ordersMap = (data && typeof data === 'object') ? data : {};
 
     Object.entries(ordersMap).forEach(([id, order]) => {
+      if (!order) return;
       if (!knownOrderIds.has(id)) {
         knownOrderIds.add(id);
         if (!isFirstLoad && order.status === 'new') {
@@ -244,14 +256,17 @@ async function fetchOrdersAndSettings() {
     renderOrders();
   } catch (e) {
     document.getElementById('connStatus').textContent = "جاري إعادة الاتصال...";
+    document.getElementById('connDot').style.background = "var(--new)";
+  } finally {
+    isFetching = false;
   }
 }
 
 function renderOrders() {
   const grid = document.getElementById('ordersGrid');
   const entries = Object.entries(ordersMap)
-    .filter(([_, o]) => o.status !== 'completed')
-    .sort((a, b) => new Date(b[1].createdAt) - new Date(a[1].createdAt));
+    .filter(([_, o]) => o && o.status !== 'completed')
+    .sort((a, b) => new Date(b[1].createdAt || 0) - new Date(a[1].createdAt || 0));
 
   if (entries.length === 0) {
     grid.innerHTML = '<div style="color:var(--muted); grid-column:1/-1; text-align:center; padding:40px;">لا توجد طلبات نشطة حالياً</div>';
@@ -260,47 +275,48 @@ function renderOrders() {
 
   grid.innerHTML = entries.map(([id, o]) => {
     const isSub = o.paymentMethod === 'اشتراك';
-    const timeStr = new Date(o.createdAt).toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' });
+    const timeStr = o.createdAt ? new Date(o.createdAt).toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' }) : '';
     const statusLabel = o.status === 'new' ? 'طلب جديد!' : (o.status === 'preparing' ? 'قيد التجهيز' : 'جاهز');
     const badgeClass = o.status === 'new' ? 'badge-new' : (o.status === 'preparing' ? 'badge-prep' : 'badge-done');
     const totalCal = computeOrderCalories(o);
+    const itemsList = Array.isArray(o.items) ? o.items : Object.values(o.items || {});
 
     return `
-      <div class="order-card status-${o.status}">
+      <div class="order-card status-${escapeHtml(o.status || 'new')}">
         <div>
           <div class="order-header">
-            <span class="order-num">#${o.orderNumber}</span>
-            <span style="color:var(--muted); font-size:0.85rem;">${timeStr}</span>
+            <span class="order-num">#${escapeHtml(o.orderNumber)}</span>
+            <span style="color:var(--muted); font-size:0.85rem;">${escapeHtml(timeStr)}</span>
             <span class="badge ${badgeClass}">${statusLabel}</span>
           </div>
 
           <div class="pay-banner ${isSub ? 'pay-sub' : 'pay-cash'}">
-            ${isSub ? `🎫 اشتراك — رقم: ${o.subscriptionNumber}` : `💵 دفع في المطعم — الإجمالي: ${o.totalAmount} ر.س`}
+            ${isSub ? `🎫 اشتراك — رقم: ${escapeHtml(o.subscriptionNumber)}` : `💵 دفع في المطعم — الإجمالي: ${escapeHtml(o.totalAmount)} ر.س`}
           </div>
 
           <div style="margin-bottom:10px; font-size:0.9rem;">
-            <div><strong>العميل:</strong> ${o.customerName}</div>
-            <div><strong>الجوال:</strong> <a href="tel:${o.customerPhone}" style="color:var(--accent);">${o.customerPhone}</a></div>
-            <div><strong>النوع:</strong> ${o.orderType || 'استلام من المطعم'}</div>
+            <div><strong>العميل:</strong> ${escapeHtml(o.customerName)}</div>
+            <div><strong>الجوال:</strong> <a href="tel:${escapeHtml(o.customerPhone)}" style="color:var(--accent);">${escapeHtml(o.customerPhone)}</a></div>
+            <div><strong>الفرع / الاستلام:</strong> <span style="color:var(--accent); font-weight:800;">${escapeHtml(o.pickupBranch ? 'استلام من ' + o.pickupBranch : (o.orderType || 'استلام من المطعم'))}</span></div>
           </div>
 
           <div style="background:#101013; padding:10px; border-radius:10px;">
-            ${(o.items || []).map(it => {
-              const rowCal = (it.unitCalories || 0) * (it.qty || 1);
-              return `<div class="item-row">${it.qty} × ${it.title} <span style="color:#86efac;">(${rowCal} سعرة)</span></div>`;
+            ${itemsList.map(it => {
+              const rowCal = (Number(it?.unitCalories) || 0) * (Number(it?.qty) || 1);
+              return `<div class="item-row">${escapeHtml(it?.qty)} × ${escapeHtml(it?.title)} <span style="color:#86efac;">(${rowCal} سعرة)</span></div>`;
             }).join('')}
             <div class="cal-line">🔥 مجموع السعرات: ${totalCal} سعرة</div>
           </div>
 
-          ${o.notes ? `<div style="margin-top:8px; color:#fca5a5; font-size:0.88rem;"><strong>ملاحظة:</strong> ${o.notes}</div>` : ''}
+          ${o.notes ? `<div style="margin-top:8px; color:#fca5a5; font-size:0.88rem;"><strong>ملاحظة:</strong> ${escapeHtml(o.notes)}</div>` : ''}
         </div>
 
         <div class="actions">
           ${o.status === 'new' ? `
-            <button class="btn btn-accept" onclick="acceptAndPrint('${id}')">✅ قبول وطباعة الفاتورة</button>
+            <button type="button" class="btn btn-accept" onclick="acceptAndPrint('${escapeHtml(id)}')">✅ قبول وطباعة الفاتورة</button>
           ` : ''}
-          <button class="btn btn-print" onclick="printOrderById('${id}')">🖨️ طباعة</button>
-          <button class="btn btn-ready" onclick="updateOrderStatus('${id}', 'completed')">✔️ تم التسليم</button>
+          <button type="button" class="btn btn-print" onclick="printOrderById('${escapeHtml(id)}')">🖨️ طباعة</button>
+          <button type="button" class="btn btn-ready" onclick="updateOrderStatus('${escapeHtml(id)}', 'completed')">✔️ تم التسليم</button>
         </div>
       </div>`;
   }).join('');
@@ -329,22 +345,23 @@ function printOrderById(id) {
 function buildReceiptText(o) {
   const isSub = o.paymentMethod === 'اشتراك';
   const totalCal = computeOrderCalories(o);
+  const itemsList = Array.isArray(o.items) ? o.items : Object.values(o.items || {});
   const lines = [
     "================================",
     "      MAKE DIFFERENCE",
-    "      استلام من المطعم",
+    `      ${o.pickupBranch ? 'استلام من ' + o.pickupBranch : (o.orderType || 'استلام من المطعم')}`,
     "================================",
     `رقم الطلب: #${o.orderNumber}`,
-    `الوقت: ${new Date(o.createdAt).toLocaleTimeString('ar-SA', {hour:'2-digit', minute:'2-digit'})}`,
+    `الوقت: ${o.createdAt ? new Date(o.createdAt).toLocaleTimeString('ar-SA', {hour:'2-digit', minute:'2-digit'}) : ''}`,
     `العميل: ${o.customerName}`,
     `الجوال: ${o.customerPhone}`,
     isSub ? `الدفع: اشتراك (#${o.subscriptionNumber})` : `الدفع: في المطعم (${o.totalAmount} ريال)`,
     "--------------------------------",
     "الأصناف:"
   ];
-  (o.items || []).forEach(it => {
-    const rowCal = (it.unitCalories || 0) * (it.qty || 1);
-    lines.push(`${it.qty}x ${it.title} [${rowCal} cal]`);
+  itemsList.forEach(it => {
+    const rowCal = (Number(it?.unitCalories) || 0) * (Number(it?.qty) || 1);
+    lines.push(`${it?.qty || 1}x ${it?.title || ''} [${rowCal} cal]`);
   });
   lines.push("--------------------------------");
   lines.push(`مجموع السعرات: ${totalCal} سعرة`);
@@ -353,8 +370,11 @@ function buildReceiptText(o) {
     lines.push(`ملاحظات: ${o.notes}`);
   }
   lines.push("================================");
-  lines.push("\n\n");
-  return lines.join("\n");
+  lines.push("
+
+");
+  return lines.join("
+");
 }
 
 function printSunmiRawBT(o) {
@@ -367,7 +387,7 @@ function printSunmiRawBT(o) {
   }
   const printArea = document.getElementById('printArea');
   printArea.style.display = 'block';
-  printArea.innerHTML = `<pre style="font-family:'Cairo',sans-serif; white-space:pre-wrap; margin:0;">${receiptText}</pre>`;
+  printArea.innerHTML = `<pre style="font-family:'Cairo',sans-serif; white-space:pre-wrap; margin:0;">${escapeHtml(receiptText)}</pre>`;
   window.print();
   printArea.style.display = 'none';
 }
