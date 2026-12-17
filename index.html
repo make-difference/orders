@@ -440,6 +440,7 @@ let currentWeek = 1;
 let selectedCarbWeight = 150;
 let cart = [];
 let pickupBranch = '';
+let pickupBranchKey = '';
 let paymentMethod = 'restaurant';
 let toastTimer = null;
 let isLoadingState = false;
@@ -746,6 +747,7 @@ function changeQty(idx, delta) {
 
 function setPickupBranch(branch) {
   pickupBranch = branch;
+  pickupBranchKey = (branch === 'فرع البلد') ? 'balad' : 'hayah';
   document.getElementById('branchHayahBtn').classList.toggle('active', branch === 'فرع الهيئة');
   document.getElementById('branchBaladBtn').classList.toggle('active', branch === 'فرع البلد');
 }
@@ -783,7 +785,7 @@ async function submitOrder() {
     return;
   }
 
-  if (!pickupBranch) {
+  if (!pickupBranch || !pickupBranchKey) {
     alertBox.innerHTML = '<div class="alert-box alert-error">يرجى اختيار فرع الاستلام (فرع الهيئة أو فرع البلد)</div>';
     return;
   }
@@ -813,6 +815,7 @@ async function submitOrder() {
     orderNumber,
     orderType: `استلام من ${pickupBranch}`,
     pickupBranch,
+    branchKey: pickupBranchKey,
     paymentMethod: paymentMethod === 'subscription' ? 'اشتراك' : 'دفع في المطعم',
     subscriptionNumber: paymentMethod === 'subscription' ? subNumber : '',
     customerName: name,
@@ -831,7 +834,7 @@ async function submitOrder() {
   btn.textContent = "جاري إرسال الطلب...";
 
   try {
-    const res = await fetch(`${FIREBASE_DB_URL}/${DB_BASE_PATH}/orders.json`, {
+    const res = await fetch(`${FIREBASE_DB_URL}/${DB_BASE_PATH}/branches/${pickupBranchKey}/orders.json`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(orderPayload)
